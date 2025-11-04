@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <title>JWT Валидатор — Быстро. Честно. Без jwt.io</title>
+    <style>
+        body { font-family: -apple-system, BlinkMacSystemFont, sans-serif; max-width: 800px; margin: 40px auto; padding: 0 20px; }
+        textarea { width: 100%; height: 100px; margin: 10px 0; padding: 10px; font-family: monospace; }
+        button { background: #007bff; color: white; border: none; padding: 10px 20px; cursor: pointer; }
+        button:hover { background: #0056b3; }
+        .result { background: #f8f9fa; padding: 15px; margin-top: 20px; border-radius: 5px; white-space: pre-wrap; }
+        .error { color: red; }
+        .expired { color: red; font-weight: bold; }
+        .valid { color: green; }
+    </style>
+</head>
+<body>
+    <h1>JWT Валидатор</h1>
+    <p>Вставь токен в формате <code>xxxx.yyyy.zzzz</code></p>
+
+    <textarea id="token" placeholder="Вставь JWT токен сюда..."></textarea>
+    <br>
+    <button onclick="validate()">Проверить</button>
+    <button onclick="toggleSecret()">+ Secret (для проверки подписи)</button>
+
+    <div id="secret-field" style="display:none; margin-top:10px;">
+        <input type="password" id="secret" placeholder="Секретный ключ (HS256) или PEM (RS256)" style="width:100%; padding:8px;">
+    </div>
+
+    <div id="result"></div>
+
+    <script>
+        function toggleSecret() {
+            const el = document.getElementById('secret-field');
+            el.style.display = el.style.display === 'none' ? 'block' : 'none';
+        }
+
+        async function validate() {
+            const token = document.getElementById('token').value.trim();
+            const secret = document.getElementById('secret')?.value.trim() || null;
+            const resultDiv = document.getElementById('result');
+            resultDiv.innerHTML = 'Проверяем...';
+
+            const payload = { token };
+            if (secret) payload.secret = secret;
+
+            try {
+                const res = await fetch('/api/validate/', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(payload)
+                });
+                const data = await res.json();
+
+                if (data.error) {
+                    resultDiv.innerHTML = `<div class="error"> ${data.error}</div>`;
+                    return;
+                }
+
+                let html = `<h3>Результат:</h3>`;
+                html += `<strong>Header:</strong><br><pre>${JSON.stringify(data.header, null, 2)}</pre>`;
+                html += `<strong>Payload:</strong><br><pre>${JSON.stringify(data.payload, null, 2)}</pre>`;
+
+                if (data.expires_at) {
+                    const expiredClass = data.is_expired ? 'expired' : 'valid';
+                    const statusText = data.is_expired ? 'ИСТЕК' : 'Активен';
+                    html += `<div class="${expiredClass}">Срок действия: ${data.expires_at} (${statusText})</div>`;
+                }
+
+                if (data.signature_valid !== null) {
+                    const sigText = data.signature_valid ? 'Подпись верна' : 'Подпись НЕ верна';
+                    html += `<div class="${data.signature_valid ? 'valid' : 'error'}">${sigText}</div>`;
+                }
+
+                resultDiv.innerHTML = `<div class="result">${html}</div>`;
+            } catch (e) {
+                resultDiv.innerHTML = `<div class="error">Ошибка сети: ${e.message}</div>`;
+            }
+        }
+    </script>
+</body>
+</html>
